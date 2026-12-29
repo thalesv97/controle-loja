@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { entender, entenderCampo, entenderResposta, juntar, falta, acharCliente } from '../js/entender.js';
+const ref = new Date(2026, 11, 29);
+const V = (f, itens, total, forma, extra = {}) => test(f, () => {
+  const r = entender(f, { ref });
+  assert.equal(r.tipo, 'venda');
+  assert.deepEqual((r.itens || []).map(i => `${i.qtd} ${i.nome}`), itens);
+  assert.equal(r.total, total); assert.equal(r.forma, forma);
+  for (const k in extra) assert.equal(r[k], extra[k], k);
+});
+V('vendi duas camisas e uma calça por 180 reais no Pix', ['2 camisas', '1 calça'], 18000, 'pix');
+V('Vendi 2 camisas e 1 calça por R$ 180 no pix', ['2 camisas', '1 calça'], 18000, 'pix');
+V('Vendi 2 camisas e uma calça por R$ 1.250,50 no cartão', ['2 camisas', '1 calça'], 125050, 'cartao');
+V('duas camisas por cento e oitenta no dinheiro', ['2 camisas'], 18000, 'dinheiro');
+V('vendi duas camisas 180 pix', ['2 camisas'], 18000, 'pix');
+V('vendi duas camisas a 90 reais cada no pix', ['2 camisas'], 18000, 'pix');
+V('vendi três calças por 50 reais cada uma em dinheiro', ['3 calças'], 15000, 'dinheiro');
+V('vendi duas camisas por 100 reais e uma calça por 80 reais no débito', ['2 camisas', '1 calça'], 18000, 'cartao');
+V('vendi uma camisa de 50 reais e uma calça de 80 reais total 130 reais pix', ['1 camisa', '1 calça'], 13000, 'pix');
+V('venda de camisa por 49,90 no pix', ['1 camisa'], 4990, 'pix');
+V('vendi uma camisa e calça por 90 reais em dinheiro', ['1 camisa', '1 calça'], 9000, 'dinheiro');
+V('vendi um vestido de festa azul e branco por 25 reais e 50 centavos no pix', ['1 vestido de festa azul e branco'], 2550, 'pix');
+V('vendi duas camisas para a Joana Silva por 180 reais fiado', ['2 camisas'], 18000, 'depois', { cliente: 'Joana Silva' });
+V('vendi para Dona Maria da Silva uma calça jeans por 120 reais para pagar dia 10', ['1 calça jeans'], 12000, 'depois', { cliente: 'Dona Maria da Silva', vencimento: '2027-01-10' });
+V('vendi uma saia por 60 reais para Carla pagar depois', ['1 saia'], 6000, 'depois', { cliente: 'Carla' });
+V('vendi meia dúzia de meias por 30 reais no pix', ['6 meias'], 3000, 'pix');
+V('vendi uma meia por 10 reais no pix', ['1 meia'], 1000, 'pix');
+V('ontem vendi uma blusa por 70 reais no pix', ['1 blusa'], 7000, 'pix', { data: '2026-12-28' });
+V('vendi uma calça por 150 reais em 3 vezes no cartão', ['1 calça'], 15000, 'cartao');
+V('vendi 10 camisetas por mil e duzentos reais no pix', ['10 camisetas'], 120000, 'pix');
+V('vendi vinte e uma camisas por dois mil e cem reais no pix', ['21 camisas'], 210000, 'pix');
+V('vendi duas camisas', ['2 camisas'], null, null);
+V('vendi uma bermuda por 80 reais pra Ana pagar amanhã', ['1 bermuda'], 8000, 'depois', { cliente: 'Ana', vencimento: '2026-12-30' });
+const R = (f, cliente, total, forma = null, quitar = false, tipo) => test(f, () => {
+  const r = entender(f, { ref, tipo });
+  assert.equal(r.tipo, 'recebimento'); assert.equal(r.cliente, cliente); assert.equal(r.total, total); assert.equal(r.forma, forma); assert.equal(r.quitar, quitar);
+});
+R('a Joana pagou 50 reais no pix', 'Joana', 5000, 'pix');
+R('Joana Silva pagou 50 reais', 'Joana Silva', 5000);
+R('recebi 50 reais da Joana', 'Joana', 5000);
+R('recebi 50 da Maria da Silva em dinheiro', 'Maria da Silva', 5000, 'dinheiro');
+R('recebi o fiado da Joana 80 reais', 'Joana', 8000);
+R('Dona Joana quitou tudo no pix', 'Dona Joana', null, 'pix', true);
+R('Joana 50 reais', 'Joana', 5000, null, false, 'recebimento');
+R('a Joana pagou cem reais do fiado', 'Joana', 10000);
+const D = (f, descricao, total, forma = null) => test(f, () => {
+  const r = entender(f, { ref });
+  assert.equal(r.tipo, 'despesa'); assert.equal(r.descricao, descricao); assert.equal(r.total, total); assert.equal(r.forma, forma);
+});
+D('paguei 200 reais de luz', 'Luz', 20000);
+D('paguei a conta de luz 230 reais no pix', 'Conta de luz', 23000, 'pix');
+D('comprei 10 camisas do fornecedor por 300 reais', '10 camisas do fornecedor', 30000);
+D('gastei cinquenta reais com gasolina', 'Gasolina', 5000);
+test('respostas', () => {
+  for (const s of ['está certo', 'sim', 'Tá certo.', 'isso', 'pode salvar', 'Correto']) assert.equal(entenderResposta(s), 'sim', s);
+  for (const s of ['não está certo', 'corrigir', 'não', 'tá errado', 'não foi 150 reais']) assert.equal(entenderResposta(s), 'corrigir', s);
+  for (const s of ['falar de novo', 'de novo']) assert.equal(entenderResposta(s), 'denovo');
+  assert.equal(entenderResposta('duas camisas e uma calça 180 reais no pix está certo'), null);
+  assert.equal(entenderResposta('cancelar'), 'cancelar');
+});
+test('perguntas', () => {
+  assert.equal(entenderCampo('total', '180', 'venda').total, 18000);
+  assert.equal(entenderCampo('total', 'três reais', 'venda').total, 300);
+  assert.equal(entenderCampo('total', 'cento e oitenta', 'venda').total, 18000);
+  assert.equal(entenderCampo('cliente', 'foi a Joana Silva', 'venda').cliente, 'Joana Silva');
+  assert.equal(entenderCampo('cliente', 'Joana', 'recebimento').cliente, 'Joana');
+  assert.equal(entenderCampo('forma', 'no cartão', 'venda').forma, 'cartao');
+  assert.equal(entenderCampo('itens', 'duas camisas', 'venda').itens[0].qtd, 2);
+  assert.equal(entenderCampo('descricao', 'conta de água', 'despesa').descricao, 'Conta de água');
+});
+test('correções', () => {
+  const b = { tipo: 'venda', itens: [{ nome: 'camisas', qtd: 2 }, { nome: 'calça', qtd: 1 }], total: 18000, forma: 'pix' };
+  const c = f => juntar(b, entender(f, { tipo: 'venda', correcao: true, ref }), f);
+  assert.equal(c('não, o valor é 150 reais').total, 15000);
+  assert.equal(c('não, foi 150').total, 15000);
+  assert.deepEqual(c('foram três camisas').itens.map(i => i.qtd), [3, 1]);
+  assert.equal(c('foi no cartão').forma, 'cartao');
+  assert.equal(c('foi 100 reais cada').total, 30000);
+  assert.equal(c('corrigir').itens.length, 2);
+  assert.equal(c('foram três camisas').total, 18000);
+  assert.equal(falta({ ...b, forma: 'depois' }), 'cliente');
+});
+test('clientes', () => {
+  assert.equal(acharCliente('Dona Joana', ['Joana']).exato, 'Joana');
+  assert.deepEqual(acharCliente('Joana', ['Joana Silva', 'Joana Souza', 'Ana']).parecidos.length, 2);
+});
