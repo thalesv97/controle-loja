@@ -88,3 +88,6 @@ legend{font-weight:700;padding:0;margin-bottom:.25rem}
 @media(max-height:700px){.verde,.amarelo,.azul{min-height:56px;font-size:1.2rem}.falar{padding:1rem}.falar svg{width:58px;height:58px}}
 @media(min-width:800px){.principal{grid-template-columns:1fr 1fr;align-items:start;gap:1.5rem}.falar{padding:2.4rem 1rem}}
 @media(prefers-reduced-motion:reduce){.som.on::before{animation:none}}
+.baixar{width:100%;margin:1rem 0 .6rem}
+.passos{margin:0;padding-left:1.5rem;display:grid;gap:.7rem}
+.passos li::marker{font-weight:700;color:var(--marca)}

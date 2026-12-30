@@ -13,7 +13,7 @@ Controle de vendas, despesas e fiado, com lançamento por voz. Funciona no celul
 ## Onde o áudio funciona
 
 - **Android e computador:** use o Chrome.
-- **iPhone:** use o Safari, com o Ditado ativado. O áudio pode falhar em apps instalados na tela inicial.
+- **iPhone:** use o Safari, com o Ditado ativado. Se o áudio falhar no app instalado, abra pelo Safari.
 - **Firefox:** não tem reconhecimento de voz. Dá para digitar.
 - O áudio precisa de internet, e a fala pode ser processada pelo serviço de voz do navegador (Google ou Apple).
 

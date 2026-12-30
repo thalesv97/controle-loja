@@ -9,6 +9,7 @@ const app = $('#app'), janela = $('#janela');
 const TABELA = { venda: 'vendas', despesa: 'despesas', recebimento: 'recebimentos' };
 const NOME = { venda: 'Venda', despesa: 'Despesa', recebimento: 'Pagamento de fiado' };
 const iosInstalado = navigator.standalone === true;
+const instalado = iosInstalado || matchMedia('(display-mode: standalone)').matches;
 let tela = 'inicio', mes = F.hoje().slice(0, 7), filtro = 'todos', dados = null, contas = [], vez = 0;
 
 const soma = l => l.reduce((s, x) => s + x.total, 0);
@@ -59,7 +60,7 @@ function telaInicio() {
     <div class="grande"><span>Faturamento do mês</span><strong>${reais(fat)}</strong><span class="nota">Vendido hoje: ${reais(dados.hoje)}</span></div>
     ${conta('Já recebido', 'Entrou no mês', rec)}${conta('Fiado a receber', 'Total em aberto hoje', dev)}${conta('Despesas', '', desp)}
     ${conta('Lucro estimado', 'Faturamento menos despesas', fat - desp, 'fim')}
-  </div><p class="nota">Versão 3</p></section></div>`;
+  </div>${instalado ? '' : '<button class="claro baixar" data-a="instalar">Baixar o aplicativo</button>'}<p class="nota">Versão 4</p></section></div>`;
 }
 function telaFiado() {
   const ab = contas.filter(c => c.deve !== 0);
@@ -319,6 +320,14 @@ function baixar() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + l.map(r => r.map(q).join(';')).join('\r\n')], { type: 'text/csv' }));
   a.download = `bazar-maria-${mes}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000);
 }
+async function instalar() {
+  const c = window.conviteInstalar;
+  if (c) { window.conviteInstalar = null; c.prompt(); return; }
+  const passos = ios
+    ? ['Abra esta página no Safari.', 'Toque em Compartilhar (o quadrado com a seta para cima). Se não aparecer, toque antes nos três pontinhos.', 'Escolha “Adicionar à Tela de Início”.', 'Deixe ligada a opção “Abrir como App”, se ela aparecer, e toque em Adicionar.', 'Abra o Bazar Maria pelo ícone novo e entre com seu e-mail e senha.']
+    : ['Abra esta página no Chrome.', 'Toque no menu de três pontinhos.', 'Escolha “Instalar app” ou “Adicionar à tela inicial”.', 'Abra o Bazar Maria pelo ícone novo.'];
+  abrirJanela(`<header><h2>Baixar o aplicativo</h2><button class="texto" data-a="fechar">Fechar</button></header><ol class="passos">${passos.map(p => `<li>${p}</li>`).join('')}</ol>`);
+}
 function verCliente(k) {
   const c = contas.find(x => F.chaveCliente(x.nome) === k); if (!c) return;
   abrirJanela(`<header><h2>${esc(c.nome)}</h2><button class="texto" data-a="fechar">Fechar</button></header><div class="resumo"><span>${c.deve < 0 ? 'Pagou a mais' : 'Deve'}</span><p class="v">${reais(Math.abs(c.deve))}</p></div>
@@ -334,7 +343,7 @@ const ACOES = {
   mesma: b => { rasc.cliente = b.dataset.c; calar(); seguir(); },
   tela: b => { tela = b.dataset.t; desenhar(); scrollTo(0, 0); carregar(); },
   mes: b => { const [a, m] = mes.split('-').map(Number); mes = F.iso(new Date(a, m - 1 + Number(b.dataset.n), 1)).slice(0, 7); carregar(); },
-  filtro: b => { filtro = b.dataset.f; desenhar(); }, baixar, cliente: b => verCliente(b.dataset.c),
+  instalar, filtro: b => { filtro = b.dataset.f; desenhar(); }, baixar, cliente: b => verCliente(b.dataset.c),
   recebi: b => formulario({ tipo: 'recebimento', cliente: b.dataset.c }),
   abrir: b => { const x = dados[TABELA[b.dataset.tipo]].find(y => y.id === b.dataset.id); if (x) formulario({ ...x, tipo: b.dataset.tipo, existe: true }); },
   maispeca: () => { $('#pecas').insertAdjacentHTML('beforeend', peca()); $('#pecas .peca:last-child [name=nome]').focus(); },
