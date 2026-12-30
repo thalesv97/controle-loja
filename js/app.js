@@ -1,7 +1,7 @@
 import * as D from './dados.js';
 import * as F from './formato.js';
 import { entender, entenderCampo, entenderResposta, juntar, falta, categoria, acharCliente } from './entender.js';
-import { temVoz, falar, ouvir, calar, terminarDeOuvir } from './voz.js';
+import { temVoz, falar, ouvir, calar, terminarDeOuvir, ios, microfoneAberto } from './voz.js';
 
 const { esc, reais } = F;
 const $ = (s, r = document) => r.querySelector(s);
@@ -59,7 +59,7 @@ function telaInicio() {
     <div class="grande"><span>Faturamento do mês</span><strong>${reais(fat)}</strong><span class="nota">Vendido hoje: ${reais(dados.hoje)}</span></div>
     ${conta('Já recebido', 'Entrou no mês', rec)}${conta('Fiado a receber', 'Total em aberto hoje', dev)}${conta('Despesas', '', desp)}
     ${conta('Lucro estimado', 'Faturamento menos despesas', fat - desp, 'fim')}
-  </div><p class="nota">Versão 2</p></section></div>`;
+  </div><p class="nota">Versão 3</p></section></div>`;
 }
 function telaFiado() {
   const ab = contas.filter(c => c.deve !== 0);
@@ -102,7 +102,7 @@ janela.addEventListener('close', () => { vez++; calar(); rasc = null; });
 const cab = t => `<header><h2>${t}</h2><button class="texto" data-a="fechar">Cancelar</button></header>`;
 const som = (t, on) => { const s = $('.som', janela); if (s) { s.textContent = t; s.classList.toggle('on', !!on); } };
 const ERROS = {
-  silencio: 'Não ouvi nada. Toque em “Falar de novo”.',
+  silencio: ios ? 'Não ouvi nada. Se acontecer de novo, use o microfone do teclado no campo abaixo.' : 'Não ouvi nada. Toque em “Falar de novo”.',
   permissao: 'O microfone está bloqueado. Libere o microfone para este site nas configurações do navegador.',
   internet: 'O áudio precisa de internet. Verifique a conexão ou digite.',
   indisponivel: /iPhone|iPad/.test(navigator.userAgent) ? 'O iPhone não liberou o ditado. Abra o app direto no Safari e confira se o Ditado está ativado em Ajustes > Geral > Teclado.' : 'O áudio não funciona neste navegador. Use o Chrome ou digite.',
@@ -114,9 +114,9 @@ const EX = {
 
 async function comecarFala(tipo) {
   calar(); const v = ++vez; tipoFixo = tipo || null; rasc = null;
-  abrirJanela(`${cab('Pode falar')}<p class="ouvi" aria-live="polite"></p><p class="som">Preparando o microfone…</p><button class="verde" data-a="terminei">Terminei de falar</button><div class="exemplos">${EX[tipo] || EX['']}</div>`);
+  abrirJanela(`${cab('Pode falar')}<p class="ouvi" aria-live="polite"></p><p class="som">Preparando o microfone…</p>${ios ? '<p class="nota">Quando terminar, é só ficar em silêncio.</p>' : '<button class="verde" data-a="terminei">Terminei de falar</button>'}<div class="exemplos">${EX[tipo] || EX['']}</div>`);
   // Na primeira vez, o microfone abre direto no toque, para o navegador pedir a permissão.
-  if (vozOk()) { await falar('Pode falar.'); if (v !== vez) return; }
+  if (vozOk()) { await falar('Pode falar, estou ouvindo.'); if (v !== vez) return; }
   som('Estou ouvindo', true);
   const r = await ouvir(t => { const o = $('.ouvi', janela); if (o && v === vez) o.textContent = t; });
   if (v !== vez) return;
@@ -240,6 +240,7 @@ function aplicarCorrecao(texto) {
 async function corrigir() {
   formulario(rasc, 'Mude na tela ou fale o que está errado.', true);
   const v = vez; if (!temVoz) return;
+  if (microfoneAberto()) return som('Mude na tela e toque em Salvar.');
   await falar('O que você quer corrigir?'); if (v !== vez) return;
   som('Estou ouvindo. Exemplo: “o valor é 150 reais”', true);
   const r = await ouvir(); if (v !== vez) return;
@@ -298,7 +299,7 @@ async function gravar() {
   try {
     await D.salvar(TABELA[d.tipo], l);
     fechar(); avisar(`${NOME[d.tipo]}: ${reais(d.total)}. Salvo.`);
-    if (porVoz) falar('Salvo.');
+    if (porVoz && !microfoneAberto()) falar('Salvo.');
     if (!d.existe) mes = d.data.slice(0, 7);
     await carregar();
   } catch (e) {
