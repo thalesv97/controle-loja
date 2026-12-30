@@ -1,7 +1,7 @@
 import * as D from './dados.js';
 import * as F from './formato.js';
 import { entender, entenderCampo, entenderResposta, juntar, falta, categoria, acharCliente } from './entender.js';
-import { temVoz, falar, ouvir, calar, terminarDeOuvir, liberarSom } from './voz.js';
+import { temVoz, falar, ouvir, calar, terminarDeOuvir } from './voz.js';
 
 const { esc, reais } = F;
 const $ = (s, r = document) => r.querySelector(s);
@@ -59,7 +59,7 @@ function telaInicio() {
     <div class="grande"><span>Faturamento do mês</span><strong>${reais(fat)}</strong><span class="nota">Vendido hoje: ${reais(dados.hoje)}</span></div>
     ${conta('Já recebido', 'Entrou no mês', rec)}${conta('Fiado a receber', 'Total em aberto hoje', dev)}${conta('Despesas', '', desp)}
     ${conta('Lucro estimado', 'Faturamento menos despesas', fat - desp, 'fim')}
-  </div></section></div>`;
+  </div><p class="nota">Versão 2</p></section></div>`;
 }
 function telaFiado() {
   const ab = contas.filter(c => c.deve !== 0);
@@ -105,7 +105,7 @@ const ERROS = {
   silencio: 'Não ouvi nada. Toque em “Falar de novo”.',
   permissao: 'O microfone está bloqueado. Libere o microfone para este site nas configurações do navegador.',
   internet: 'O áudio precisa de internet. Verifique a conexão ou digite.',
-  indisponivel: 'O áudio não funciona aqui. Use o Chrome (ou o Safari, no iPhone) ou digite.',
+  indisponivel: /iPhone|iPad/.test(navigator.userAgent) ? 'O iPhone não liberou o ditado. Abra o app direto no Safari e confira se o Ditado está ativado em Ajustes > Geral > Teclado.' : 'O áudio não funciona neste navegador. Use o Chrome ou digite.',
 };
 const EX = {
   '': '“Vendi uma saia por 60 reais fiado para a Joana, pagar dia 10”<br>“Paguei 200 reais de luz”<br>“A Joana pagou 50 reais”',
@@ -113,12 +113,19 @@ const EX = {
 };
 
 async function comecarFala(tipo) {
-  calar(); const v = ++vez; tipoFixo = tipo || null; rasc = null; liberarSom();
+  calar(); const v = ++vez; tipoFixo = tipo || null; rasc = null;
   abrirJanela(`${cab('Pode falar')}<p class="ouvi" aria-live="polite"></p><p class="som">Preparando o microfone…</p><button class="verde" data-a="terminei">Terminei de falar</button><div class="exemplos">${EX[tipo] || EX['']}</div>`);
+  // Na primeira vez, o microfone abre direto no toque, para o navegador pedir a permissão.
+  if (vozOk()) { await falar('Pode falar.'); if (v !== vez) return; }
   som('Estou ouvindo', true);
   const r = await ouvir(t => { const o = $('.ouvi', janela); if (o && v === vez) o.textContent = t; });
   if (v !== vez) return;
-  if (r.erro) return falhou(r.erro);
+  if (r.erro) return falhou(r.erro, r.detalhe);
+  try { localStorage.setItem('voz-ok', '1'); } catch { /* sem armazenamento */ }
+  interpretar(r);
+}
+const vozOk = () => { try { return localStorage.getItem('voz-ok') === '1'; } catch { return false; } };
+function interpretar(r) {
   const lido = entender(r.texto, { tipo: tipoFixo });
   rasc = juntar({ tipo: lido.tipo, itens: [], id: novoId(), data: F.hoje() }, { ...lido, unitario: null }, r.texto);
   if (lido.itens) rasc.itens = lido.itens;
@@ -126,8 +133,10 @@ async function comecarFala(tipo) {
   rasc.ouvido = r.texto;
   seguir();
 }
-function falhou(e) {
-  abrirJanela(`${cab('Vamos tentar de novo')}<p>${ERROS[e] || ERROS.silencio}</p><div class="tres"><button class="azul" data-a="denovo">Falar de novo</button><button class="claro" data-a="digitar" data-tipo="${tipoFixo || 'venda'}">Digitar</button></div>`);
+function falhou(e, detalhe = '') {
+  abrirJanela(`${cab('Vamos tentar de novo')}<p>${ERROS[e] || ERROS.silencio}</p><button class="azul" data-a="denovo">Falar de novo</button>
+    <form id="fFala"><label>Ou toque aqui e use o microfone do teclado<input name="fala" autocomplete="off" placeholder="Vendi uma camisa por 50 reais no Pix"></label><p class="erro" role="alert"></p><button class="verde">Continuar</button></form>
+    <div class="tres"><button class="claro" data-a="digitar" data-tipo="${tipoFixo || 'venda'}">Preencher à mão</button></div>${detalhe ? `<p class="nota">Detalhe técnico: ${esc(detalhe)}</p>` : ''}`);
 }
 
 const saldoDe = c => contas.find(x => F.chaveCliente(x.nome) === F.chaveCliente(c));
@@ -342,6 +351,7 @@ document.addEventListener('change', e => { if (e.target.name === 'forma' && $('#
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target;
   if (f.id === 'fLanc') { const { d, erro } = lerFormulario(f); if (erro) { $('.erro', f).textContent = erro; return; } rasc = { ...d, ouvido: null }; return gravar(); }
+  if (f.id === 'fFala') { const texto = f.fala.value.trim(); if (!texto) { $('.erro', f).textContent = 'Fale ou escreva o lançamento.'; return; } f.fala.blur(); return interpretar({ texto }); }
   const b = $('button', f); b.disabled = true; $('.erro', f).textContent = '';
   try { await D.entrar(f.email.value.trim(), f.senha.value); await carregar(); } catch (x) { $('.erro', f).textContent = x.message; b.disabled = false; }
 });

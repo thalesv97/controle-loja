@@ -4,22 +4,19 @@ export const temVoz = !!Rec;
 let atual = null, fimFala = null;
 
 export function calar() {
-  window.speechSynthesis?.cancel();
+  if (window.speechSynthesis?.speaking || window.speechSynthesis?.pending) speechSynthesis.cancel();
   fimFala?.();
   if (atual) { const r = atual; atual = null; r.cancelado = true; try { r.abort(); } catch { /* já parou */ } }
 }
-export function terminarDeOuvir() { try { atual?.stop(); } catch { /* já parou */ } }
+export function terminarDeOuvir() { atual?.encerrar?.(); }
 
-// O iPhone só permite falar depois de um toque: chame isto dentro do clique.
-export function liberarSom() {
+const pausa = ms => new Promise(ok => setTimeout(ok, ms));
+
+export async function falar(texto) {
   if (!window.speechSynthesis) return;
-  const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u);
-}
-
-export function falar(texto) {
+  // No iPhone, falar logo após cancel() faz o navegador não avisar o fim da fala.
+  if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); await pausa(150); }
   return new Promise(ok => {
-    if (!window.speechSynthesis) return ok();
-    speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(texto);
     u.lang = 'pt-BR'; u.rate = 0.98;
     const v = speechSynthesis.getVoices().find(x => /^pt[-_]BR/i.test(x.lang));
@@ -28,7 +25,7 @@ export function falar(texto) {
     // Se o navegador não avisar que terminou, a fala é interrompida antes de ouvir,
     // para o microfone nunca captar a voz do próprio app.
     const prazo = setTimeout(() => { speechSynthesis.cancel(); fim(); }, 3500 + texto.length * 110);
-    const fim = () => { if (feito) return; feito = true; clearTimeout(prazo); fimFala = null; setTimeout(ok, 250); };
+    const fim = () => { if (feito) return; feito = true; clearTimeout(prazo); fimFala = null; setTimeout(ok, 350); };
     fimFala = fim; u.onend = fim; u.onerror = fim;
     window.__fala = u; // evita que o Chrome descarte a fala no meio
     speechSynthesis.speak(u);
@@ -41,19 +38,27 @@ export function ouvir(aoOuvir = () => {}) {
     if (!Rec) return ok({ erro: 'indisponivel' });
     const r = new Rec(); atual = r;
     r.lang = 'pt-BR'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-    let texto = '', erro = null, feito = false;
+    let texto = '', erro = null, detalhe = '', feito = false, quieto;
     const fim = () => {
-      if (feito) return; feito = true; clearTimeout(prazo);
+      if (feito) return; feito = true; clearTimeout(prazo); clearTimeout(quieto);
       if (atual === r) atual = null;
-      ok(r.cancelado ? { erro: 'cancelado' } : texto.trim() ? { texto: texto.trim() } : { erro: erro || 'silencio' });
+      r.onresult = r.onerror = r.onend = null;
+      try { r.abort(); } catch { /* já parou */ }
+      const res = r.cancelado ? { erro: 'cancelado' } : texto.trim() ? { texto: texto.trim() } : { erro: erro || 'silencio', detalhe: detalhe || 'sem resposta' };
+      setTimeout(() => ok(res), 250); // solta o microfone antes de o app falar
     };
-    const prazo = setTimeout(() => { try { r.stop(); } catch { /* */ } setTimeout(fim, 1500); }, 25000);
-    r.onresult = e => { texto = Array.from(e.results, x => x[0].transcript).join(' '); aoOuvir(texto); };
+    // O Safari às vezes não avisa que a pessoa terminou: o app encerra sozinho.
+    const encerrar = () => { try { r.stop(); } catch { /* já parou */ } setTimeout(fim, 1200); };
+    r.encerrar = encerrar;
+    const prazo = setTimeout(encerrar, 25000);
+    quieto = setTimeout(encerrar, 10000);
+    r.onresult = e => { texto = Array.from(e.results, x => x[0].transcript).join(' '); aoOuvir(texto); clearTimeout(quieto); quieto = setTimeout(encerrar, 2500); };
     r.onerror = e => {
+      detalhe = e.error;
       erro = { 'not-allowed': 'permissao', 'service-not-allowed': 'indisponivel', 'audio-capture': 'permissao', network: 'internet', 'no-speech': 'silencio', 'language-not-supported': 'indisponivel' }[e.error] || 'silencio';
       setTimeout(fim, 300);
     };
     r.onend = fim;
-    try { r.start(); } catch { erro = 'indisponivel'; fim(); }
+    try { r.start(); } catch (e) { erro = 'indisponivel'; detalhe = e.name; fim(); }
   });
 }
